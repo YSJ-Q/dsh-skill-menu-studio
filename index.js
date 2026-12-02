@@ -1,29 +1,32 @@
 /**
  * Host half of the Skill menu bundle.
  *
- * It owns three things and nothing else:
+ * It owns four things:
  *
  * 1. A display-state file (`<DSH home>/skill-menu-studio.json`) holding, per
  *    real skill name, `hidden`, `alias`, `description`, plus one global order.
+ *    Invocation policy is NOT stored here: the skill file is its only truth.
  * 2. A loopback HTTP API on the harness web server that the browser panel reads
  *    and writes; it also merges every agent preset's skill catalog for display,
  *    because a skill can be reachable only inside one preset or one workspace.
  * 3. The display overlay itself: the `skills/list` Remote behind the composer's
  *    `/` menu is decorated with the state, and one global skill provider serves
  *    each alias so `/alias` still loads the original instructions.
- *
- * The overlay is display-only by construction: it never edits skill files,
- * never changes invocation policy, and never touches the model-facing catalog.
+ * 4. Policy editing for skills under user/project roots: it rewrites the two
+ *    invocation keys of SKILL.md frontmatter atomically. Built-in and
+ *    plugin-attached skills stay read-only because their files are owned by the
+ *    installation or a plugin package.
  */
 
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import {
   aliasEntries,
   applyRecord,
   decorateSkills,
   emptyState,
+  markHidden,
   overviewRows,
   pruneState,
   sanitizeState,
@@ -31,6 +34,15 @@ import {
   setVisibilityForAll,
   summarize,
 } from './core.js'
+import { classifySkill, installationRootOf } from './origin.js'
+import {
+  invocationFromPolicy,
+  isPolicy,
+  policyErrorCode,
+  policyFromInvocation,
+  readPolicy,
+  writePolicy,
+} from './policy.js'
 
 export const name = 'dsh-skill-menu-studio'
 
@@ -151,6 +163,52 @@ function mergeSkill(merged, summary, presetId) {
 }
 
 /**
+ * Read one non-empty environment variable.
+ * @param {string} name - variable name.
+ * @returns {string | undefined} its trimmed value.
+ */
+function environmentValue(name) {
+  const value = process.env[name]
+  return typeof value === 'string' && value.trim() !== '' ? value.trim() : undefined
+}
+
+/**
+ * Directories of every known workspace, for project-skill classification.
+ * @param {import('@deepseek-ai/cordis').Context} ctx - host context.
+ * @param {string[]} [warnings] - collector diagnostics.
+ * @returns {string[]} absolute directories, deduplicated.
+ */
+function workspacePaths(ctx, warnings) {
+  const paths = []
+  try {
+    const workspaces = ctx.get('workspaces') ?? ctx.get('workspaceRegistry')
+    const list = typeof workspaces?.list === 'function' ? workspaces.list() : []
+    for (const workspace of list) {
+      const path = workspace?.path ?? workspace?.directory ?? workspace?.root
+      if (typeof path === 'string' && path !== '' && !paths.includes(path)) paths.push(path)
+    }
+  } catch (error) {
+    warnings?.push(`workspaces: ${messageOf(error)}`)
+  }
+  return paths
+}
+
+/**
+ * The path facts origin classification needs.
+ * @param {import('@deepseek-ai/cordis').Context} ctx - host context.
+ * @returns {{ installRoot?: string, profileDir?: string, dshHome: string, workspaces: string[] }} the facts.
+ */
+function pathEnvironment(ctx) {
+  const home = environmentValue('DSH_HOME') ?? join(homedir(), '.dsh')
+  return {
+    installRoot: installationRootOf(environmentValue('DSH_INSTALL_DIR')),
+    profileDir: environmentValue('DSH_PROFILE_DIR'),
+    dshHome: home,
+    workspaces: workspacePaths(ctx),
+  }
+}
+
+/**
  * Candidate working directories whose project skill roots should be visible.
  * @param {import('@deepseek-ai/cordis').Context} ctx - host context.
  * @param {string[]} warnings - collector diagnostics.
@@ -164,15 +222,8 @@ function libraryCwds(ctx, warnings) {
   } catch (error) {
     warnings.push(`default directory: ${messageOf(error)}`)
   }
-  try {
-    const workspaces = ctx.get('workspaces') ?? ctx.get('workspaceRegistry')
-    const list = typeof workspaces?.list === 'function' ? workspaces.list() : []
-    for (const workspace of list) {
-      const path = workspace?.path ?? workspace?.directory ?? workspace?.root
-      if (typeof path === 'string' && path !== '' && !cwds.includes(path)) cwds.push(path)
-    }
-  } catch (error) {
-    warnings.push(`workspaces: ${messageOf(error)}`)
+  for (const path of workspacePaths(ctx, warnings)) {
+    if (!cwds.includes(path)) cwds.push(path)
   }
   if (cwds.length === 0) cwds.push(process.cwd())
   return cwds
@@ -314,6 +365,8 @@ export function apply(ctx) {
   let pending = null
   let invalidateAliases = () => {}
   let catalogPatched = false
+  /** Last observed invocation per real skill name, used to gate aliases. */
+  const policyByName = new Map()
 
   /**
    * Replace the live state, persist it, and refresh every display consumer.
@@ -354,8 +407,27 @@ export function apply(ctx) {
         invalidateAliases()
       }
     }
+    const env = pathEnvironment(ctx)
+    policyByName.clear()
+    for (const skill of collected.catalog) {
+      policyByName.set(skill.name, {
+        modelInvocable: skill.invocation?.modelInvocable === true,
+        userInvocable: skill.invocation?.userInvocable === true,
+      })
+    }
     const counters = summarize(state)
-    const rows = overviewRows(collected.catalog, state)
+    const origins = { mine: 0, plugin: 0, builtin: 0 }
+    const rows = overviewRows(collected.catalog, state).map((row) => {
+      const info = classifySkill({ path: row.path, source: row.source }, env)
+      origins[info.origin] += 1
+      return {
+        ...row,
+        origin: info.origin,
+        originTag: info.tag,
+        policyEditable: info.editable,
+        policy: policyFromInvocation(row),
+      }
+    })
     return {
       ok: true,
       generatedAt: new Date().toISOString(),
@@ -366,11 +438,13 @@ export function apply(ctx) {
       warnings: collected.warnings,
       complete: collected.complete,
       orderCustomized: state.order.length > 0,
+      origins,
       counts: {
         total: rows.length,
         hidden: counters.hidden,
         renamed: counters.renamed,
         overrides: counters.overrides,
+        disabled: rows.filter((row) => row.policy === 'none').length,
       },
       skills: rows,
     }
@@ -393,20 +467,6 @@ export function apply(ctx) {
         pending = null
       })
     return pending
-  }
-
-  /**
-   * The catalog names a save may address; read without a full panel payload.
-   * @returns {Promise<Set<string>>} known skill names.
-   */
-  const knownNames = async () => {
-    try {
-      const overview = await getOverview(false)
-      return new Set(overview.skills.map((row) => row.name))
-    } catch (error) {
-      warn(ctx, `catalog read failed: ${messageOf(error)}`)
-      return null
-    }
   }
 
   // ── the display overlay on the `/` skill catalog ──────────────────────────
@@ -483,21 +543,27 @@ export function apply(ctx) {
     const provider = {
       name: ALIAS_PROVIDER,
       list() {
-        return Promise.resolve(aliasEntries(state).map((entry) => ({
-          name: entry.name,
-          description: entry.description,
-          invocation: { modelInvocable: false, userInvocable: true },
-          source: 'display-alias',
-          provider: ALIAS_PROVIDER,
-          rank: 900,
-          locator: { real: entry.real },
-        })))
+        return Promise.resolve(aliasEntries(state)
+          // An alias is a user-invocable route to its real skill: once the real
+          // skill is no longer user-invocable, the alias must disappear too.
+          .filter((entry) => policyByName.get(entry.real)?.userInvocable !== false)
+          .map((entry) => ({
+            name: entry.name,
+            description: entry.description,
+            invocation: { modelInvocable: false, userInvocable: true },
+            source: 'display-alias',
+            provider: ALIAS_PROVIDER,
+            rank: 900,
+            locator: { real: entry.real },
+          })))
       },
       async get(candidate, options) {
         const real = candidate?.locator?.real
         if (typeof real !== 'string') return undefined
+        if (policyByName.get(real)?.userInvocable === false) return undefined
         const definition = await registry.get(real, options)
         if (definition === undefined) return undefined
+        if (definition.invocation?.userInvocable === false) return undefined
         const record = state.skills[real]
         return {
           ...definition,
@@ -528,20 +594,127 @@ export function apply(ctx) {
     installAliasProvider(target)
   })
 
-  // ── the panel API ─────────────────────────────────────────────────────────
+  // ── policy editing for user/project skill files ───────────────────────────
 
   /**
-   * Save one skill's display record.
-   * @param {object} input - requested record.
+   * Rewrite the two invocation keys of one skill file atomically.
+   *
+   * The file is read, edited in memory, written through a temporary sibling and
+   * renamed over the original, then parsed again. A failure leaves the original
+   * file untouched and returns a stable error code.
+   * @param {object} row - overview row.
+   * @param {string} policy - one of {@link POLICIES}.
+   * @returns {{ ok: true } | { ok: false, error: string, message?: string }} the outcome.
+   */
+  const writePolicyFile = (row, policy) => {
+    if (row === undefined || row.policyEditable !== true || typeof row.path !== 'string' || row.path === '') {
+      return { ok: false, error: 'policy-readonly' }
+    }
+    let text
+    try {
+      text = readFileSync(row.path, 'utf8')
+    } catch (error) {
+      return { ok: false, error: 'skill-file-unreadable', message: messageOf(error) }
+    }
+    let edited
+    try {
+      edited = writePolicy(text, policy)
+    } catch (error) {
+      return { ok: false, error: policyErrorCode(error), message: messageOf(error) }
+    }
+    if (edited.changed) {
+      const temporary = join(dirname(row.path), `.${basename(row.path)}.skill-menu-studio-${process.pid}.tmp`)
+      try {
+        writeFileSync(temporary, edited.text, 'utf8')
+        try {
+          renameSync(temporary, row.path)
+        } catch (error) {
+          try {
+            unlinkSync(temporary)
+          } catch {
+            // The rename failed; a leftover temp file is harmless.
+          }
+          throw error
+        }
+        if (readPolicy(readFileSync(row.path, 'utf8')) !== policy) {
+          return { ok: false, error: 'policy-write-unverified' }
+        }
+      } catch (error) {
+        return { ok: false, error: 'policy-write-failed', message: messageOf(error) }
+      }
+    }
+    policyByName.set(row.name, invocationFromPolicy(policy))
+    invalidateAliases()
+    return { ok: true }
+  }
+
+  /**
+   * Change one editable skill's invocation policy without touching display
+   * fields. A policy that removes user invocation also hides the row, because
+   * it can no longer appear in the slash menu.
+   * @param {string} name - real skill name.
+   * @param {string} policy - one of {@link POLICIES}.
+   * @returns {Promise<object>} overview response, or a failure object.
+   */
+  const applyPolicy = async (name, policy) => {
+    if (!isPolicy(policy)) return { ok: false, error: 'invalid-policy' }
+    const overview = await getOverview(true)
+    const row = overview.skills.find((candidate) => candidate.name === name)
+    if (row === undefined) return { ok: false, error: 'unknown-skill' }
+    if (row.policy === policy) return overview
+    if (row.policyEditable !== true) return { ok: false, error: 'policy-readonly' }
+    const written = writePolicyFile(row, policy)
+    if (written.ok !== true) return written
+    const next = invocationFromPolicy(policy).userInvocable ? state : markHidden(state, name)
+    try {
+      commit(next)
+    } catch (error) {
+      return { ok: false, error: 'write-failed', message: messageOf(error) }
+    }
+    return getOverview(true)
+  }
+
+  /**
+   * Save one skill's display record, applying an optional policy change first.
+   *
+   * Coupling rules: a policy without user invocation forces `hidden`; turning a
+   * skill's display on makes it user-invocable again while preserving its model
+   * flag; renaming needs an active user route, so a new alias is refused when
+   * the skill is not user-invocable.
+   * @param {object} input - requested record with optional `policy`.
    * @returns {Promise<object>} overview response.
    */
   const saveRecord = async (input) => {
-    const names = await knownNames()
-    if (names === null) {
-      await getOverview(true).catch(() => undefined)
-      return { ok: false, error: 'catalog-unavailable' }
+    const name = input?.name
+    const overview = await getOverview(true)
+    const row = overview.skills.find((candidate) => candidate.name === name)
+    if (row === undefined) return { ok: false, error: 'unknown-skill' }
+    let policy = row.policy
+    const requested = input.policy
+    if (requested !== undefined && requested !== null) {
+      if (!isPolicy(requested)) return { ok: false, error: 'invalid-policy' }
+      if (requested !== policy) {
+        if (row.policyEditable !== true) return { ok: false, error: 'policy-readonly' }
+        const written = writePolicyFile(row, requested)
+        if (written.ok !== true) return written
+        policy = requested
+      }
     }
-    const applied = applyRecord(state, input, names)
+    // Turning display on makes the skill user-invocable again, keeping the
+    // model flag as it is: model-only becomes both, disabled becomes user-only.
+    if (input.show === true && !invocationFromPolicy(policy).userInvocable && row.policyEditable === true) {
+      const target = invocationFromPolicy(policy).modelInvocable ? 'both' : 'user'
+      const written = writePolicyFile(row, target)
+      if (written.ok !== true) return written
+      policy = target
+    }
+    const alias = typeof input.alias === 'string' ? input.alias.trim() : ''
+    if (alias !== '' && alias !== (row.alias ?? '') && !invocationFromPolicy(policy).userInvocable) {
+      return { ok: false, error: 'rename-unavailable' }
+    }
+    const hidden = input.hidden === true || !invocationFromPolicy(policy).userInvocable
+    const names = new Set(overview.skills.map((candidate) => candidate.name))
+    const applied = applyRecord(state, { name, hidden, alias, description: input.description }, names)
     if (applied.error !== undefined) return { ok: false, error: applied.error }
     try {
       commit(applied.state)
@@ -597,7 +770,14 @@ export function apply(ctx) {
         return
       }
       if (route === '/save') {
-        sendJson(response, 200, await saveRecord(await readJsonBody(request)))
+        const result = await saveRecord(await readJsonBody(request))
+        sendJson(response, result.ok === true ? 200 : 400, result)
+        return
+      }
+      if (route === '/policy') {
+        const body = await readJsonBody(request)
+        const result = await applyPolicy(body.name, body.policy)
+        sendJson(response, result.ok === true ? 200 : 400, result)
         return
       }
       if (route === '/order') {
@@ -661,6 +841,15 @@ export function apply(ctx) {
       sendJson(response, 400, { ok: false, error: 'bad-json', message: messageOf(error) })
     }
   }
+
+  // Fill the alias/display gate before the first menu request without blocking
+  // activation. The timer is unref'd so it cannot keep a short-lived process
+  // (or a test runner) alive.
+  const warmUp = setTimeout(() => {
+    void getOverview(false).catch((error) => warn(ctx, `warm-up failed: ${messageOf(error)}`))
+  }, 1500)
+  warmUp.unref?.()
+  ctx.effect(() => () => clearTimeout(warmUp), 'skill-menu-studio: warm-up')
 
   ctx.effect(
     () => ctx.webServer.register({ kind: 'prefix', path: API_PREFIX, handler }),

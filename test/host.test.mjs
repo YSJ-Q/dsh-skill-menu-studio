@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
 
 import { apply } from '../index.js'
+import { invocationFromPolicy, readPolicy } from '../policy.js'
 
 const home = mkdtempSync(join(tmpdir(), 'skill-menu-studio-test-'))
 process.env.DSH_HOME = home
@@ -26,6 +27,17 @@ function summary(name, extra = {}) {
   }
 }
 
+/** Re-read a file-backed catalog entry so a written policy is visible. */
+function withFilePolicy(skill) {
+  if (typeof skill.skillFile !== 'string') return skill
+  try {
+    const invocation = invocationFromPolicy(readPolicy(readFileSync(skill.skillFile, 'utf8')))
+    return { ...skill, path: skill.skillFile, invocation }
+  } catch {
+    return { ...skill, path: skill.skillFile }
+  }
+}
+
 /** Build a fake Cordis host context around the services this plugin reads. */
 function fakeHost() {
   const effects = []
@@ -40,12 +52,12 @@ function fakeHost() {
   const registry = {
     list({ scope }) {
       const key = scope ?? 'standard'
-      return Promise.resolve(catalogs.get(key) ?? [])
+      return Promise.resolve((catalogs.get(key) ?? []).map(withFilePolicy))
     },
     get(name) {
       const found = [...catalogs.values()].flat().find((skill) => skill.name === name)
       if (found === undefined) return Promise.resolve(undefined)
-      return Promise.resolve({ ...found, content: `BODY ${name}` })
+      return Promise.resolve({ ...withFilePolicy(found), content: `BODY ${name}` })
     },
     registerProvider(create) {
       const control = { signal: new AbortController().signal, invalidate() {} }
@@ -109,7 +121,15 @@ function fakeHost() {
     },
     logger: { warn() {} },
   }
-  return { ctx, services, effects, emitted, getProvider: () => provider, catalogService }
+  return {
+    ctx,
+    services,
+    effects,
+    emitted,
+    getProvider: () => provider,
+    catalogService,
+    setCatalog: (key, list) => catalogs.set(key, list),
+  }
 }
 
 /** Start from a clean state file, then mount the plugin on a fresh fake host. */
@@ -327,6 +347,126 @@ test('a visibility request must declare a boolean', async () => {
   const refused = await call(host.services, 'POST', '/skill-menu-studio/visibility', { hidden: 'yes' })
   assert.equal(refused.status, 400)
   assert.equal(refused.json.error, 'invalid-visibility')
+})
+
+/** Write a minimal user skill under the test DSH home. */
+function writeSkillFile(name, extraFrontmatter = '') {
+  const directory = join(home, 'skills', name)
+  mkdirSync(directory, { recursive: true })
+  const file = join(directory, 'SKILL.md')
+  writeFileSync(file, `---\nname: ${name}\ndescription: About ${name}\n${extraFrontmatter}---\n\nBody ${name}\n`, 'utf8')
+  return file
+}
+
+test('a policy save rewrites SKILL.md and hides the skill', async () => {
+  const host = bootHost()
+  const file = writeSkillFile('alpha')
+  host.setCatalog('standard', [summary('alpha', { skillFile: file })])
+  host.setCatalog('solo', [])
+  const saved = await call(host.services, 'POST', '/skill-menu-studio/save', {
+    name: 'alpha', hidden: false, alias: '', description: '', policy: 'none',
+  })
+  assert.equal(saved.json.ok, true)
+  const row = saved.json.skills.find((candidate) => candidate.name === 'alpha')
+  assert.equal(row.policy, 'none')
+  assert.equal(row.hidden, true)
+  const text = readFileSync(file, 'utf8')
+  assert.match(text, /^disable-model-invocation: true$/m)
+  assert.match(text, /^user-invocable: false$/m)
+  assert.equal(readPolicy(text), 'none')
+})
+
+test('turning display on restores user invocation and keeps the model flag', async () => {
+  const host = bootHost()
+  const file = writeSkillFile('alpha')
+  host.setCatalog('standard', [summary('alpha', { skillFile: file })])
+  host.setCatalog('solo', [])
+  await call(host.services, 'POST', '/skill-menu-studio/save', {
+    name: 'alpha', hidden: false, alias: '', description: '', policy: 'none',
+  })
+  const shown = await call(host.services, 'POST', '/skill-menu-studio/save', {
+    name: 'alpha', hidden: false, show: true, alias: '', description: '',
+  })
+  const row = shown.json.skills.find((candidate) => candidate.name === 'alpha')
+  assert.equal(row.policy, 'user')
+  assert.equal(row.hidden, false)
+  assert.equal(readPolicy(readFileSync(file, 'utf8')), 'user')
+
+  await call(host.services, 'POST', '/skill-menu-studio/save', {
+    name: 'alpha', hidden: false, alias: '', description: '', policy: 'model',
+  })
+  const both = await call(host.services, 'POST', '/skill-menu-studio/save', {
+    name: 'alpha', hidden: false, show: true, alias: '', description: '',
+  })
+  assert.equal(both.json.skills.find((candidate) => candidate.name === 'alpha').policy, 'both')
+})
+
+test('built-in skills keep their policy', async () => {
+  const install = mkdtempSync(join(tmpdir(), 'skill-menu-studio-install-'))
+  const previousInstall = process.env.DSH_INSTALL_DIR
+  process.env.DSH_INSTALL_DIR = join(install, 'node_modules', '@deepseek-ai', 'dsh')
+  try {
+    const directory = join(install, 'skills', 'builtin-skill')
+    mkdirSync(directory, { recursive: true })
+    const file = join(directory, 'SKILL.md')
+    writeFileSync(file, '---\nname: builtin-skill\ndescription: built in\n---\n\nBody\n', 'utf8')
+    const host = bootHost()
+    host.setCatalog('standard', [summary('builtin-skill', { skillFile: file, path: file })])
+    host.setCatalog('solo', [])
+    const refused = await call(host.services, 'POST', '/skill-menu-studio/save', {
+      name: 'builtin-skill', hidden: false, alias: '', description: '', policy: 'none',
+    })
+    assert.equal(refused.status, 400)
+    assert.equal(refused.json.error, 'policy-readonly')
+    const overview = await call(host.services, 'GET', '/skill-menu-studio/skills?refresh=1')
+    const row = overview.json.skills.find((candidate) => candidate.name === 'builtin-skill')
+    assert.equal(row.origin, 'builtin')
+    assert.equal(row.policyEditable, false)
+    // Display fields remain editable; repeating the current policy is not a change.
+    const display = await call(host.services, 'POST', '/skill-menu-studio/save', {
+      name: 'builtin-skill', hidden: true, alias: '', description: 'changed', policy: 'both',
+    })
+    assert.equal(display.json.ok, true)
+    assert.equal(display.json.skills.find((candidate) => candidate.name === 'builtin-skill').displayDescription, 'changed')
+  } finally {
+    if (previousInstall === undefined) delete process.env.DSH_INSTALL_DIR
+    else process.env.DSH_INSTALL_DIR = previousInstall
+    rmSync(install, { recursive: true, force: true })
+  }
+})
+
+test('renaming needs an active user route', async () => {
+  const host = bootHost()
+  const file = writeSkillFile('alpha')
+  host.setCatalog('standard', [summary('alpha', { skillFile: file })])
+  host.setCatalog('solo', [])
+  const renamed = await call(host.services, 'POST', '/skill-menu-studio/save', {
+    name: 'alpha', hidden: false, alias: 'docs', description: '', policy: 'user',
+  })
+  assert.equal(renamed.json.ok, true)
+  assert.equal((await host.getProvider().list()).some((candidate) => candidate.name === 'docs'), true)
+
+  const disabled = await call(host.services, 'POST', '/skill-menu-studio/save', {
+    name: 'alpha', hidden: true, alias: 'docs', description: '', policy: 'none',
+  })
+  assert.equal(disabled.json.ok, true)
+  assert.equal((await host.getProvider().list()).some((candidate) => candidate.name === 'docs'), false)
+  const rejected = await call(host.services, 'POST', '/skill-menu-studio/save', {
+    name: 'alpha', hidden: true, alias: 'docs2', description: '',
+  })
+  assert.equal(rejected.json.error, 'rename-unavailable')
+})
+
+test('the policy endpoint hides a skill that loses user invocation', async () => {
+  const host = bootHost()
+  const file = writeSkillFile('alpha')
+  host.setCatalog('standard', [summary('alpha', { skillFile: file })])
+  host.setCatalog('solo', [])
+  const changed = await call(host.services, 'POST', '/skill-menu-studio/policy', { name: 'alpha', policy: 'model' })
+  assert.equal(changed.json.ok, true)
+  const row = changed.json.skills.find((candidate) => candidate.name === 'alpha')
+  assert.equal(row.policy, 'model')
+  assert.equal(row.hidden, true)
 })
 
 test('disposing the plugin restores the original skills/list method', async () => {

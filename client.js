@@ -27,7 +27,7 @@ window.__ModuleLoader__.load({
     const ZH = {
       panel: '技能菜单',
       title: '技能菜单',
-      subtitle: '管理技能在斜杠菜单中的显示方式。这里只改显示：技能本身、调用方式与提示词都不受影响。',
+      subtitle: '管理技能在斜杠菜单中的显示，以及用户/项目技能的调用策略（模型、菜单、两者或禁用）。',
       searchPlaceholder: '搜索名称或描述',
       filterAll: '全部',
       filterLabel: '筛选',
@@ -77,6 +77,37 @@ window.__ModuleLoader__.load({
       noHiddenSkills: '当前没有已隐藏的技能',
       noVisibleSkills: '当前没有可隐藏的技能',
       dismissNotice: '关闭提示',
+      originAll: '全部',
+      originMine: '我的',
+      originPlugin: '插件',
+      originBuiltin: '内置',
+      originLabel: '来源',
+      tagUser: '用户',
+      tagProject: '项目',
+      tagExternal: '外部',
+      tagPlugin: '插件附带',
+      tagBuiltin: '内置',
+      policyBoth: '两者',
+      policyModel: '仅模型',
+      policyUser: '仅用户',
+      policyNone: '已禁用',
+      policyLabel: '调用策略',
+      policyBothHint: '模型与斜杠菜单都可用',
+      policyModelHint: '仅模型可调用，斜杠菜单不显示',
+      policyUserHint: '仅斜杠菜单可调用，模型目录不显示',
+      policyNoneHint: '模型与斜杠菜单都不可用；这与“隐藏”不同',
+      policyReadonly: '内置/插件技能的策略不可修改',
+      showEnablesPolicy: '打开显示会把该技能设为「斜杠菜单可调用」（保留模型设置）',
+      externalPolicyHint: '外部目录：修改会影响其他读取该目录的工具。',
+      policyDisabledNote: '策略为禁用，模型与菜单都无法调用；改回可用后按显示设置恢复',
+      renameNeedsUser: '仅模型/禁用状态下不能改名；先改调用策略',
+      countsDisabled: ' · {n} 个已禁用',
+      errPolicyReadonly: '内置或插件附带的技能不能修改调用策略。',
+      errRenameUnavailable: '该技能当前不可被用户调用，不能改名。先调整调用策略。',
+      errPolicyWrite: '写入 SKILL.md 失败：{detail}',
+      errPolicyUnverified: 'SKILL.md 写入后校验失败，文件可能未生效。',
+      errSkillFileUnreadable: '无法读取该技能的 SKILL.md。',
+      errInvalidPolicy: '无效的调用策略。',
       fieldAliasPlaceholder: '例如 doc-writer',
       fieldDescription: '描述',
       fieldDescriptionHint: '斜杠菜单中显示的第二行说明，留空则用原始描述。',
@@ -101,14 +132,14 @@ window.__ModuleLoader__.load({
       errWriteFailed: '设置文件写入失败。',
       errCatalogUnavailable: '暂时无法读取技能目录，请稍后重试。',
       errNetwork: '无法连接本机插件服务，请重启 DSH 后再试。',
-      note: '隐藏或改名只影响斜杠菜单的显示与顺序；直接输入 /原名 仍会加载该技能，提供给模型的技能目录也保持不变。',
+      note: '隐藏与改名只影响斜杠菜单的显示；调用策略决定模型与菜单是否可用。策略直接改写用户/项目技能的 SKILL.md，内置与插件技能只读。',
       openSettings: '这些设置保存在 {path}',
     }
 
     const EN = {
       panel: 'Skill menu',
       title: 'Skill menu',
-      subtitle: 'Control how skills appear in the slash menu. Only the display changes: the skills, how they load and what the model sees stay the same.',
+      subtitle: 'Manage slash-menu display and the invocation policy of user/project skills (model, menu, both, or disabled).',
       searchPlaceholder: 'Search name or description',
       filterAll: 'All',
       filterLabel: 'Filter',
@@ -158,6 +189,37 @@ window.__ModuleLoader__.load({
       noHiddenSkills: 'Nothing is hidden',
       noVisibleSkills: 'Nothing is visible to hide',
       dismissNotice: 'Dismiss',
+      originAll: 'All',
+      originMine: 'Mine',
+      originPlugin: 'Plugin',
+      originBuiltin: 'Built-in',
+      originLabel: 'Origin',
+      tagUser: 'User',
+      tagProject: 'Project',
+      tagExternal: 'External',
+      tagPlugin: 'Plugin',
+      tagBuiltin: 'Built-in',
+      policyBoth: 'Both',
+      policyModel: 'Model only',
+      policyUser: 'Menu only',
+      policyNone: 'Disabled',
+      policyLabel: 'Invocation',
+      policyBothHint: 'Model and slash menu can both use it',
+      policyModelHint: 'Model only; hidden from the slash menu',
+      policyUserHint: 'Slash menu only; hidden from the model catalog',
+      policyNoneHint: 'Neither the model nor the slash menu can use it; not the same as hiding',
+      policyReadonly: 'Built-in and plugin skills keep their policy',
+      showEnablesPolicy: 'Turning display on makes it user-invocable again (the model flag is kept)',
+      externalPolicyHint: 'External directory: edits affect other tools that read it.',
+      policyDisabledNote: 'Disabled: neither the model nor the menu can invoke it; restore a policy to bring it back',
+      renameNeedsUser: 'A model-only or disabled skill cannot be renamed; change its policy first',
+      countsDisabled: ' · {n} disabled',
+      errPolicyReadonly: 'Built-in or plugin-attached skills cannot change their policy.',
+      errRenameUnavailable: 'This skill is not user-invocable, so it cannot be renamed. Change its policy first.',
+      errPolicyWrite: 'Could not write SKILL.md: {detail}',
+      errPolicyUnverified: 'SKILL.md did not verify after writing; the change may not be active.',
+      errSkillFileUnreadable: 'The skill file cannot be read.',
+      errInvalidPolicy: 'Unknown invocation policy.',
       fieldAliasPlaceholder: 'for example doc-writer',
       fieldDescription: 'Description',
       fieldDescriptionHint: 'The second line shown in the slash menu; leave empty to use the original description.',
@@ -182,7 +244,7 @@ window.__ModuleLoader__.load({
       errWriteFailed: 'The settings file could not be written.',
       errCatalogUnavailable: 'The skill catalog is not readable right now. Try again shortly.',
       errNetwork: 'Could not reach the plugin service on this machine. Restart DSH and try again.',
-      note: 'Hiding or renaming changes only the slash menu; typing /original-name still loads the skill, and the catalog given to the model is unchanged.',
+      note: 'Hiding and renaming change only the slash menu; the invocation policy decides what the model and the menu can use. Policies rewrite the SKILL.md of user/project skills; built-in and plugin skills stay read-only.',
       openSettings: 'Stored in {path}',
     }
 
@@ -364,6 +426,33 @@ html[data-platform='darwin'] .sms-head { padding-top: calc(28px + var(--dsh-fram
 }
 .sms-toast-error { color: var(--dsw-alias-state-error-primary); }
 .sms-toast-done { color: var(--dsw-alias-state-success-primary); }
+.sms-originbar { display: flex; flex-wrap: wrap; gap: 6px; }
+.sms-originbar button {
+  appearance: none; border: 1px solid var(--dsw-alias-border-l2); background: transparent;
+  color: var(--dsw-alias-label-secondary); font: inherit; font-size: 12px; padding: 3px 10px;
+  border-radius: 999px; cursor: pointer;
+}
+.sms-originbar button[aria-pressed='true'] { background: var(--dsw-alias-bg-layer-2); color: var(--dsw-alias-label-primary); border-color: var(--dsw-alias-border-selected, var(--dsw-alias-border-l3)); }
+.sms-originbar button:hover { background: var(--dsw-alias-interactive-bg-hover); }
+.sms-chip-policy { border-color: transparent; }
+.sms-policy-both { background: var(--dsw-alias-state-success-secondary); color: var(--dsw-alias-label-primary); }
+.sms-policy-model { background: var(--dsw-alias-bg-layer-2); color: var(--dsw-alias-label-secondary); }
+.sms-policy-user { background: var(--dsw-alias-state-business-tertiary); color: var(--dsw-alias-label-primary); }
+.sms-policy-none { background: var(--dsw-alias-state-error-secondary); color: var(--dsw-alias-label-primary); }
+.sms-chip-origin { background: transparent; color: var(--dsw-alias-label-secondary); }
+.sms-field-label { color: var(--dsw-alias-label-secondary); font-size: 12px; padding: 0; }
+.sms-policy { margin: 0; padding: 0; border: 0; display: flex; flex-direction: column; gap: 6px; }
+.sms-policy-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 6px; }
+.sms-radio {
+  display: flex; align-items: flex-start; gap: 6px; padding: 7px 9px; border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-sm, 8px); cursor: pointer; background: var(--dsw-alias-bg-layer-1);
+}
+.sms-radio input { margin: 3px 0 0; }
+.sms-radio-text { display: flex; flex-direction: column; gap: 1px; }
+.sms-radio-text span { font-size: 12.5px; color: var(--dsw-alias-label-primary); }
+.sms-radio-text small { color: var(--dsw-alias-label-secondary); font-size: 11px; line-height: 1.35; }
+.sms-radio-on { border-color: var(--dsw-alias-border-selected, var(--dsw-alias-brand-primary)); background: var(--dsw-alias-bg-layer-2); }
+.sms-radio-readonly { opacity: .7; cursor: default; }
 @media (max-width: 640px) {
   .sms-row { grid-template-columns: 30px minmax(0, 1fr); }
   .sms-actions { grid-column: 2; justify-content: flex-start; }
@@ -388,6 +477,12 @@ html[data-platform='darwin'] .sms-head { padding-top: calc(28px + var(--dsh-fram
         case 'unknown-skill': return t('errUnknownSkill')
         case 'write-failed': return t('errWriteFailed')
         case 'catalog-unavailable': return t('errCatalogUnavailable')
+        case 'policy-readonly': return t('errPolicyReadonly')
+        case 'rename-unavailable': return t('errRenameUnavailable')
+        case 'policy-write-failed': return t('errPolicyWrite', { detail: detail || 'error' })
+        case 'policy-write-unverified': return t('errPolicyUnverified')
+        case 'skill-file-unreadable': return t('errSkillFileUnreadable')
+        case 'invalid-policy': return t('errInvalidPolicy')
         case 'loopback-only':
         case 'unknown-route':
         case 'bad-json':
@@ -398,6 +493,49 @@ html[data-platform='darwin'] .sms-head { padding-top: calc(28px + var(--dsh-fram
       }
     }
 
+    /**
+     * Localized label of one invocation policy.
+     * @param {Function} t - bound translate function.
+     * @param {string} policy - policy id.
+     * @returns {string} the label.
+     */
+    function policyLabel(t, policy) {
+      switch (policy) {
+        case 'both': return t('policyBoth')
+        case 'model': return t('policyModel')
+        case 'user': return t('policyUser')
+        default: return t('policyNone')
+      }
+    }
+
+    /**
+     * Localized explanation of one invocation policy.
+     * @param {Function} t - bound translate function.
+     * @param {string} policy - policy id.
+     * @returns {string} the hint.
+     */
+    function policyHint(t, policy) {
+      switch (policy) {
+        case 'both': return t('policyBothHint')
+        case 'model': return t('policyModelHint')
+        case 'user': return t('policyUserHint')
+        default: return t('policyNoneHint')
+      }
+    }
+
+    /**
+     * Localized origin tag of one row.
+     * @param {Function} t - bound translate function.
+     * @param {object} row - catalog row.
+     * @returns {string} the tag text.
+     */
+    function originTagLabel(t, row) {
+      if (row.origin === 'plugin') return t('tagPlugin')
+      if (row.origin === 'builtin') return t('tagBuiltin')
+      if (row.originTag === 'project') return t('tagProject')
+      if (row.originTag === 'external') return t('tagExternal')
+      return t('tagUser')
+    }
     /**
      * Call the Host half over its loopback API.
      * @param {string} route - route below the plugin prefix.
@@ -441,8 +579,9 @@ html[data-platform='darwin'] .sms-head { padding-top: calc(28px + var(--dsh-fram
       const [failure, setFailure] = useState(null)
       const [query, setQuery] = useState('')
       const [filter, setFilter] = useState('all')
+      const [originFilter, setOriginFilter] = useState('all')
       const [editing, setEditing] = useState(null)
-      const [draft, setDraft] = useState({ alias: '', description: '' })
+      const [draft, setDraft] = useState({ alias: '', description: '', policy: 'both' })
       const [editError, setEditError] = useState(null)
       const [busy, setBusy] = useState(null)
       const [confirmReset, setConfirmReset] = useState(false)
@@ -520,16 +659,23 @@ html[data-platform='darwin'] .sms-head { padding-top: calc(28px + var(--dsh-fram
       const hiddenCount = data === null ? 0 : data.counts.hidden
       const canShowAll = data !== null && hiddenCount > 0
       const canHideAll = data !== null && hideAllCount > 0
-      const reorderEnabled = query.trim() === '' && filter === 'all' && busy === null
+      const originCounts = useMemo(() => {
+        const counts = { all: rows.length, mine: 0, plugin: 0, builtin: 0 }
+        for (const row of rows) counts[row.origin] = (counts[row.origin] ?? 0) + 1
+        return counts
+      }, [rows])
+      const reorderEnabled = query.trim() === '' && filter === 'all' && originFilter === 'all' && busy === null
       const reorderBlocked = !reorderEnabled && busy === null && rows.length > 1
       const editingRow = editing === null ? undefined : rows.find((row) => row.name === editing)
       const dirty = editingRow !== undefined && (
         draft.alias !== (editingRow.alias || '')
         || draft.description !== (editingRow.descriptionOverride ?? editingRow.description)
+        || draft.policy !== editingRow.policy
       )
       const filtered = useMemo(() => {
         const needle = query.trim().toLowerCase()
         return rows.filter((row) => {
+          if (originFilter !== 'all' && row.origin !== originFilter) return false
           if (filter === 'hidden' && !row.hidden) return false
           if (filter === 'shown' && row.hidden) return false
           if (needle === '') return true
@@ -537,12 +683,14 @@ html[data-platform='darwin'] .sms-head { padding-top: calc(28px + var(--dsh-fram
             || row.name.toLowerCase().includes(needle)
             || (row.displayDescription || '').toLowerCase().includes(needle)
         })
-      }, [rows, filter, query])
+      }, [rows, filter, originFilter, query])
 
       const toggleRow = useCallback(async (row) => {
+        const show = row.hidden
         const ok = await mutate('save', {
           name: row.name,
           hidden: !row.hidden,
+          show,
           alias: row.alias || '',
           description: row.descriptionOverride || '',
         })
@@ -581,13 +729,14 @@ html[data-platform='darwin'] .sms-head { padding-top: calc(28px + var(--dsh-fram
         setDraft({
           alias: row.alias || '',
           description: row.descriptionOverride ?? row.description,
+          policy: row.policy,
         })
       }, [announce, dirty, editing, t])
 
       const cancelEdit = useCallback(() => {
         setEditing(null)
         setEditError(null)
-        setDraft({ alias: '', description: '' })
+        setDraft({ alias: '', description: '', policy: 'both' })
       }, [])
 
       const saveEdit = useCallback(async (row) => {
@@ -601,6 +750,10 @@ html[data-platform='darwin'] .sms-head { padding-top: calc(28px + var(--dsh-fram
           setEditError(t('errAliasSame'))
           return
         }
+        if (alias !== '' && alias !== (row.alias || '') && (draft.policy === 'model' || draft.policy === 'none')) {
+          setEditError(t('renameNeedsUser'))
+          return
+        }
         if (draft.description.length > MAX_DESCRIPTION) {
           setEditError(t('errDescriptionTooLong', { max: MAX_DESCRIPTION }))
           return
@@ -610,6 +763,7 @@ html[data-platform='darwin'] .sms-head { padding-top: calc(28px + var(--dsh-fram
         const ok = await mutate('save', {
           name: row.name,
           hidden: row.hidden,
+          policy: draft.policy,
           alias,
           description: description === (row.description || '').trim() ? '' : description,
         }, message => setEditError(message))
@@ -760,8 +914,18 @@ html[data-platform='darwin'] .sms-head { padding-top: calc(28px + var(--dsh-fram
             hidden: data === null ? 0 : data.counts.hidden,
             renamed: data === null ? 0 : data.counts.renamed,
           }),
+          data !== null && data.counts.disabled > 0 ? t('countsDisabled', { n: data.counts.disabled }) : '',
           data !== null && data.orderCustomized === true ? t('orderCustom') : ''),
       )
+
+      const originBar = h('div', { className: 'sms-originbar', role: 'group', 'aria-label': t('originLabel') },
+        [['all', 'originAll'], ['mine', 'originMine'], ['plugin', 'originPlugin'], ['builtin', 'originBuiltin']].map(([id, label]) =>
+          h('button', {
+            key: id,
+            type: 'button',
+            'aria-pressed': originFilter === id,
+            onClick: () => setOriginFilter(id),
+          }, `${t(label)} ${originCounts[id] ?? 0}`)))
 
       const reorderHint = reorderBlocked
         ? h('p', { className: 'sms-hint', id: 'sms-reorder-hint' }, t('reorderLockedHint'))
@@ -815,6 +979,7 @@ html[data-platform='darwin'] .sms-head { padding-top: calc(28px + var(--dsh-fram
           const position = rows.indexOf(row)
           const isEditing = editing === row.name
           const toggleLabel = row.hidden ? t('toggleShow') : t('toggleHide')
+          const aliasEnabled = row.userInvocable || draft.policy === 'both' || draft.policy === 'user'
           return h('div', { className: row.hidden ? 'sms-row sms-row-hidden' : 'sms-row', key: row.name },
             h('div', { className: 'sms-order' },
               h('button', {
@@ -841,10 +1006,14 @@ html[data-platform='darwin'] .sms-head { padding-top: calc(28px + var(--dsh-fram
               h('div', { className: 'sms-line' },
                 h('span', { className: 'sms-name' }, row.displayName),
                 h('code', { className: 'sms-token' }, `/${row.displayName}`),
+                h('span', {
+                  className: `sms-chip sms-chip-policy sms-policy-${row.policy}`,
+                  title: policyHint(t, row.policy),
+                }, policyLabel(t, row.policy)),
+                h('span', { className: 'sms-chip sms-chip-origin', title: row.path ?? undefined }, originTagLabel(t, row)),
                 row.alias !== null ? h('span', { className: 'sms-chip' }, t('renamed')) : null,
                 row.alias !== null ? h('span', { className: 'sms-chip sms-chip-muted' }, t('originalName', { name: row.name })) : null,
                 row.hidden ? h('span', { className: 'sms-chip sms-chip-warn' }, t('hiddenChip')) : null,
-                row.userInvocable ? null : h('span', { className: 'sms-chip sms-chip-muted', title: t('modelOnlyHint') }, t('modelOnly')),
               ),
               h('p', { className: 'sms-desc', title: row.displayDescription }, row.displayDescription),
               h('div', {
@@ -856,13 +1025,13 @@ html[data-platform='darwin'] .sms-head { padding-top: calc(28px + var(--dsh-fram
               ),
             ),
             h('div', { className: 'sms-actions' },
-              row.userInvocable
+              busy === null && (row.userInvocable || row.policyEditable === true)
                 ? h('button', {
                   type: 'button',
                   role: 'switch',
                   'aria-checked': !row.hidden,
-                  'aria-label': toggleLabel,
-                  title: toggleLabel,
+                  'aria-label': row.userInvocable ? toggleLabel : t('showEnablesPolicy'),
+                  title: row.userInvocable ? toggleLabel : t('showEnablesPolicy'),
                   className: row.hidden ? 'sms-switch' : 'sms-switch sms-switch-on',
                   disabled: busy !== null,
                   onClick: () => { void toggleRow(row) },
@@ -871,12 +1040,41 @@ html[data-platform='darwin'] .sms-head { padding-top: calc(28px + var(--dsh-fram
               h('button', {
                 type: 'button',
                 className: 'sms-btn sms-btn-plain',
+                title: row.userInvocable || row.policyEditable === true ? undefined : t('policyReadonly'),
                 onClick: () => (isEditing ? cancelEdit() : startEdit(row)),
-                disabled: busy !== null || !row.userInvocable,
+                disabled: busy !== null || !(row.userInvocable || row.policyEditable === true),
               }, isEditing ? t('editing') : t('edit')),
             ),
             isEditing
               ? h('div', { className: 'sms-editor' },
+                h('fieldset', { className: 'sms-policy' },
+                  h('legend', { className: 'sms-field-label' }, t('policyLabel')),
+                  h('div', { className: 'sms-policy-options' },
+                    ['both', 'model', 'user', 'none'].map((policy) =>
+                      h('label', {
+                        key: policy,
+                        className: `sms-radio${draft.policy === policy ? ' sms-radio-on' : ''}${row.policyEditable === true ? '' : ' sms-radio-readonly'}`,
+                        title: policyHint(t, policy),
+                      },
+                        h('input', {
+                          type: 'radio',
+                          name: `sms-policy-${row.name}`,
+                          value: policy,
+                          checked: draft.policy === policy,
+                          disabled: busy !== null || row.policyEditable !== true,
+                          onChange: () => setDraft((current) => ({ ...current, policy })),
+                        }),
+                        h('div', { className: 'sms-radio-text' },
+                          h('span', null, policyLabel(t, policy)),
+                          h('small', null, policyHint(t, policy)))))),
+                  row.policyEditable === true
+                    ? null
+                    : h('p', { className: 'sms-hint' }, t('policyReadonly')),
+                  row.policyEditable === true && row.originTag === 'external'
+                    ? h('p', { className: 'sms-hint' }, t('externalPolicyHint'))
+                    : null,
+                  draft.policy === 'none' ? h('p', { className: 'sms-hint' }, t('policyDisabledNote')) : null,
+                ),
                 h('label', { className: 'sms-field' },
                   h('span', null, t('fieldAlias')),
                   h('input', {
@@ -886,6 +1084,7 @@ html[data-platform='darwin'] .sms-head { padding-top: calc(28px + var(--dsh-fram
                     placeholder: row.name || t('fieldAliasPlaceholder'),
                     maxLength: MAX_ALIAS,
                     spellCheck: false,
+                    disabled: busy !== null || !aliasEnabled,
                     'aria-invalid': editError !== null,
                     'aria-describedby': 'sms-alias-hint',
                     onChange: (event) => {
@@ -908,7 +1107,7 @@ html[data-platform='darwin'] .sms-head { padding-top: calc(28px + var(--dsh-fram
                     },
                   }),
                 ),
-                h('p', { className: 'sms-hint', id: 'sms-alias-hint' }, t('fieldAliasHint')),
+                h('p', { className: 'sms-hint', id: 'sms-alias-hint' }, aliasEnabled ? t('fieldAliasHint') : t('renameNeedsUser')),
                 h('label', { className: 'sms-field' },
                   h('span', null, t('fieldDescription')),
                   h('textarea', {
@@ -963,6 +1162,7 @@ html[data-platform='darwin'] .sms-head { padding-top: calc(28px + var(--dsh-fram
             banners,
             bulkBanner,
             toolbar,
+            originBar,
             reorderHint,
             body,
             footer,

@@ -316,6 +316,20 @@ export function summarize(state) {
 }
 
 /**
+ * Hide one skill without touching its alias, description or position. Used when
+ * a policy edit removes the skill from the slash menu, which must also clear
+ * its display entry.
+ * @param {object} state - current display state.
+ * @param {string} name - real skill name.
+ * @returns {object} the next state.
+ */
+export function markHidden(state, name) {
+  const next = cloneState(state)
+  next.skills[name] = { ...(next.skills[name] ?? {}), hidden: true }
+  return next
+}
+
+/**
  * Set the menu visibility of every user-invocable skill at once. Hiding marks
  * each listed name; showing clears `hidden` from every record, so no stored
  * skill stays invisible after "show all". Aliases, descriptions and the order
