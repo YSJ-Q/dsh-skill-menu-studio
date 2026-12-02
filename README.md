@@ -14,7 +14,9 @@ DeepSeek Harness 的左侧栏插件，用来管理技能的来源分类、斜杠
 
 要求：DeepSeek Harness 的 **Web GUI** profile（插件依赖 harness web server；TUI/headless profile 不会加载）。
 
-### 从 npm 安装
+### 从 npm 安装（发布到 npm 之后）
+
+当前版本尚未发布到 npm，请先用下面的 GitHub 方式安装。
 
 ```bash
 dsh plugin --profile <profile> add dsh-skill-menu-studio
@@ -22,7 +24,7 @@ dsh plugin --profile <profile> add dsh-skill-menu-studio
 
 或在「插件」→「添加插件」里填包名 `dsh-skill-menu-studio`。
 
-### 从 GitHub 安装
+### 从 GitHub 安装（当前可用）
 
 - Web：左侧栏「插件」→ 右上「添加插件」→ 输入 `github:YSJ-Q/dsh-skill-menu-studio`。
 - 命令行：
